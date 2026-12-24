@@ -1,0 +1,43 @@
+name: PageWeave checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.mbt'
+      - '**.mjs'
+      - '**.json'
+      - 'moon.mod'
+      - 'moon.pkg'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the official MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/moon-install.sh"
+          bash "$RUNNER_TEMP/moon-install.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Check, build and test
+        run: |
+          moon version --all
+          moon fmt --check
+          moon check
+          moon build
+          moon test
+          moon test --target js
+          moon build --target js
+          node verify.mjs
