@@ -1,0 +1,13 @@
+{
+  "fields": [
+    {"name":"流水号","aliases":["交易流水"],"required":true},
+    {"name":"收入","aliases":["入账金额"],"required":false},
+    {"name":"支出","aliases":["出账金额"],"required":false},
+    {"name":"余额","aliases":[],"required":true}
+  ],
+  "pages": [
+    {"number":1,"header":["流水号","收入","支出","余额"],"rows":[["0005","100.10","","100.10"],["0006","","20.00","80.10"]]},
+    {"number":2,"header":["交易流水","余额","出账金额"],"rows":[["0007","68.00","12.10"]]},
+    {"number":3,"header":["交易流水","余额","金额"],"rows":[["0008","78.00","10.00"]]}
+  ]
+}

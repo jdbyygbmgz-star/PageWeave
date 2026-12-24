@@ -1,0 +1,13 @@
+{
+  "fields": [
+    {"name":"订单号","aliases":["订单编号"],"required":true},
+    {"name":"货号","aliases":["SKU"],"required":true},
+    {"name":"数量","aliases":[],"required":true},
+    {"name":"备注","aliases":[],"required":false}
+  ],
+  "pages": [
+    {"number":1,"header":["订单号","货号","数量"],"rows":[["00008671","0007","1"],["00008671","0008","2"]]},
+    {"number":2,"header":["SKU","数量","订单编号","备注"],"rows":[["0009","1","9007199254740993","加急"]]},
+    {"number":3,"header":["订单号","货号","数量","附加费"],"rows":[["00008673","0007","2","5.00"]]}
+  ]
+}

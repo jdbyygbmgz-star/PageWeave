@@ -1,0 +1,26 @@
+{
+  "fields": [
+    {"name":"编号","aliases":["货号"],"required":true},
+    {"name":"数量","aliases":["件数"],"required":true},
+    {"name":"备注","aliases":[],"required":false}
+  ],
+  "pages": [
+    {"number":1,"header":["编号","数量","备注"],"rows":[["0012","3",""],["0013","1","复查"]]},
+    {"number":2,"header":["件数","货号"],"rows":[["5","0014"],["件数","货号"],["2"],["0","0015"]]},
+    {"number":3,"header":["编号","货号","数量"],"rows":[["A","B","4"]]}
+  ],
+  "expected": {
+    "records":[
+      {"page":1,"row":2,"cells":[["0012",1],["3",2],["",3]]},
+      {"page":1,"row":3,"cells":[["0013",1],["1",2],["复查",3]]},
+      {"page":2,"row":2,"cells":[["0014",2],["5",1],null]},
+      {"page":2,"row":5,"cells":[["0015",2],["0",1],null]}
+    ],
+    "review":[
+      {"page":2,"row":3,"reason":"possible_header"},
+      {"page":2,"row":4,"reason":"wrong_width"},
+      {"page":3,"row":1,"reason":"duplicate_field"},
+      {"page":3,"row":2,"reason":"blocked_by_header"}
+    ]
+  }
+}

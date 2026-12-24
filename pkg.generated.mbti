@@ -1,0 +1,65 @@
+// Generated file, DON'T EDIT IT
+package "jdbyygbmgz-star/pageweave"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn align(Array[Field], Array[Page], markers? : Array[Marker]) -> ResultSet
+
+pub fn align_json(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub(all) struct Cell {
+  text : String
+  column : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct Field {
+  name : String
+  aliases : Array[String]
+  required : Bool
+}
+
+#derive(@json.FromJson)
+pub(all) struct Marker {
+  field : String
+  value : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct Page {
+  number : Int32
+  header : Array[String]
+  rows : Array[Array[String]]
+}
+
+pub(all) struct Record {
+  page : Int32
+  row : Int32
+  cells : Array[Cell?]
+}
+pub impl @json.ToJson for Record
+
+#derive(@json.ToJson)
+pub(all) struct ResultSet {
+  records : Array[Record]
+  review : Array[Review]
+}
+
+#derive(@json.ToJson)
+pub(all) struct Review {
+  page : Int32
+  row : Int32
+  reason : String
+  original : Array[String]
+}
+
+// Type aliases
+
+// Traits

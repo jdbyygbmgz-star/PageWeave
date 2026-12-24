@@ -1,0 +1,89 @@
+# PageWeave
+
+A MoonBit library for aligning extracted table pages by header, retaining source coordinates, and separating ambiguous records for review.
+
+把月报、订单或分页清单拼在一起时，有两种错误很难从结果看出来。某页把“货号”和“件数”调换了位置，两个数字仍然都能填进去。每月最后一行的“合计”也可以正常参与求和，全年金额就多算了一遍。
+
+PageWeave 先按明确的列名和别名对齐，再将可用明细与需要检查的原始行分开。输入是已经提取的二维文本表格，输出保留原页号、行号和列号。库本身不联网，不需要模型或第三方依赖。
+
+## 用一张表看懂结果
+
+目标字段依次为“编号、数量、备注”。调用方明确声明“货号”对应“编号”，“件数”对应“数量”。第 2 页的表头却是“件数、货号”。
+
+| 输入位置 | 源数据 | 处理结果 |
+| --- | --- | --- |
+| 第 1 页第 2 行 | 0012，3，空字符串 | 编号 0012，数量 3，备注为空字符串 |
+| 第 2 页第 2 行 | 5，0014 | 编号 0014 来自原第 2 列，数量 5 来自原第 1 列，备注缺列 |
+| 第 2 页第 3 行 | 件数，货号 | 与本页表头完全相同，标记为疑似表头 |
+| 第 2 页第 4 行 | 2 | 行宽错误，保留原行等待核对 |
+| 第 2 页第 5 行 | 0，0015 | 编号 0015，数量 0，原行号仍为 5 |
+| 第 3 页表头 | 编号，货号，数量 | 两个源列指向同一字段，整页隔离 |
+
+## 快速运行
+
+本地验证使用 MoonBit 1.0.0-rc3、moon 0.1.20261218 及 Node.js 22.23.2。安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 22.12 或更新版本，在仓库根目录运行以下命令。
+
+```sh
+moon check
+moon test
+moon build
+moon test --target js
+moon build --target js
+node run.mjs warehouse.json
+node verify.mjs
+```
+
+默认示例有 7 条数据，保留 4 条明细，3 条数据和 1 条表头等待复核。命令行把计数写入标准错误，JSON 结果写入标准输出。也可以从标准输入读取。默认遇到复核项仍然输出结果，添加 `--strict` 后有复核项就返回退出码 1，输入无法解码时返回 2。
+
+```sh
+node run.mjs orders.json > orders-report.json
+node run.mjs - --strict < statement.json
+```
+
+第二条命令故意返回 1。流水第 3 页只有一个未说明方向的“金额”列，程序不能替业务人员决定这是收入还是支出。
+
+## 在 MoonBit 里调用
+
+将此库作为依赖后，在使用方的 `moon.pkg` 中导入 `"jdbyygbmgz-star/pageweave"`。仓库使用本地构建即可运行，暂未发布到 Mooncakes。
+
+```moonbit
+let fields : Array[@pageweave.Field] = [
+  { name: "编号", aliases: ["货号"], required: true },
+  { name: "数量", aliases: ["件数"], required: true },
+]
+let pages : Array[@pageweave.Page] = [
+  { number: 2, header: ["件数", "货号"], rows: [["5", "0014"], ["5", "合计"]] },
+]
+let result = @pageweave.align(fields, pages, markers=[
+  { field: "编号", value: "合计" },
+])
+// result.records[0].cells[0] == Some({ text: "0014", column: 2 })
+// result.review[0].reason == "review_marker"
+```
+
+## 输入和核对规则
+
+- `fields` 定义输出顺序、非空唯一名称、显式别名和是否必须出现。必填限制作用于列，不校验某一格是否为空。名称按原文精确匹配。两个字段共用一个别名时，遇到该别名的页进入复核。
+- `pages` 的 `number` 必须是唯一正整数，也可用工作表序号。每页第一行是表头。数据行、列编号从 1 开始计，第一条数据的行号为 2。单元格必须是字符串，不会把 0007 或长订单号转换成数值。
+- 可选的 `markers` 仅在指定的目标字段中做整格精确匹配，例如“编号”等于“合计”。没有规则时不判断小计。普通备注出现“合计”不会触发编号列的规则。
+- `records` 按输入顺序返回。单元格为 `{"text":"0014","column":2}`，缺失的可选列为 `null`，已提供的空字符串仍是实际单元格。相同订单的多条商品明细全部保留。
+- `review` 包含原始内容副本、来源和原因。表头有误时，第 1 行说明原因，该页每一条数据单独标记为 `blocked_by_header`。统计明细数时只计算行号大于 1 的项。
+
+| 复核范围 | 原因码 |
+| --- | --- |
+| 字段配置或页号无效 | `invalid_schema` · `invalid_page` · `duplicate_page` |
+| 表头缺失、空列名或未知列 | `missing_header` · `empty_label` · `unknown_label` |
+| 别名冲突、列重复或缺少必填列 | `ambiguous_label` · `duplicate_field` · `missing_required` |
+| 表头阻断、行宽异常、重复表头、指定标记 | `blocked_by_header` · `wrong_width` · `possible_header` · `review_marker` |
+
+## 复现实验与边界
+
+[仓库清单](warehouse.json)、[订单明细](orders.json) 和 [银行流水](statement.json) 全部为合成数据。[独立核对脚本](verify.mjs) 会回查每个输出单元格的原位置，检查有无掉行或重复计入，再生成 12 个月的测试表。每月 100 条明细、1 行重复表头和 1 行合计。预期保留 1,200 条，隔离 24 条，明细总额为 839,400 分。金额由测试脚本用整数独立核算，库不会修改原值。
+
+当前版本处理内存中的单层表头。它不读取 PDF、图片或 XLSX，不做 OCR、模糊列名推断、跨页断行拼接、日期转换或金额方向推断。若上游已把 0014 转成 14，库无法恢复丢掉的前导零。
+
+[公开的分页表格整理需求](https://www.freelancer.com/projects/data-management/accurate-pdf-tables-excel-40880754)与[月表合并教程](https://www.xiaohongshu.com/explore/6b2c6c1a0000000014021eab)提供了问题背景。教程属于示例。未复制第三方数据或代码。与[按主键比较两个快照的 csv-reconcile](https://mooncakes.io/docs/WanderHY/csv-reconcile@0.4.0)及[校验字段约束的 MoonFriction](https://mooncakes.io/docs/Kleinrat/frictionless@0.44.6)相比，本库关注各页进入统一表结构前的列映射、逐格来源和错行隔离。
+
+## 开发说明
+
+本项目为原创实现。Codex 根据用户指定的业务方向辅助完成了案例检索、代码编写、样例构造、测试和文档整理。尚无生产数据验证。许可证为 [MIT](LICENSE)。
