@@ -19,3 +19,27 @@ const result=JSON.parse(align_json(JSON.stringify(input)));
 assert.deepEqual(makeCsvRows(input,result,['a.csv'],false,{}),rows.slice(0,4));
 assert.deepEqual(makeCsvRows(input,result,['a.csv'],true,{})[1],['a.csv','1','5','wrong_width','[""]']);
 console.log('OK: CSV bytes, clipboard conversion, file names and spreadsheet-safe export.');
+
+import {readTemplate,makeTemplate} from './offline.js';
+const settings={aliases:new Map([['货号','编号']]),enabled:true,key:'编号',marker:'合计',
+  files:['do-not-save.csv'],sheets:['sensitive contents']};
+const saved=makeTemplate(['编号','金额'],settings);
+assert(!JSON.stringify(saved).includes('sensitive')&&!JSON.stringify(saved).includes('do-not-save'));
+const loaded=readTemplate(JSON.parse(JSON.stringify(saved)));
+assert.equal(loaded.aliases.get('货号'),'编号');
+assert.equal(loaded.key,'编号');
+for(const altered of [{format:0},{columns:['编号','编号']},{aliases:[['金额','编号']]},
+  {aliases:[['货号','编号'],['货号','金额']]},{marker:{field:'bad',value:'合计'}},{pages:[]}]){
+  assert.throws(()=>readTemplate({...saved,...altered}),/模板/);
+}
+const fields=loaded.columns.map(name=>({name,required:true,
+  aliases:[...loaded.aliases].filter(([,dest])=>dest===name).map(([k])=>k)}));
+const batch=JSON.parse(align_json(JSON.stringify({fields,markers:[saved.marker],pages:[
+  {number:1,header:['金额','货号'],rows:[['12','0014'],['12','合计']]},
+  {number:2,header:['金额','货号','编号'],rows:[]},
+  {number:3,header:['金额','货号','税'],rows:[]},
+  {number:4,header:['金额'],rows:[]}
+]})));
+assert.equal(batch.records[0].cells[0].text,'0014');
+assert.deepEqual(batch.review.map(r=>r.reason),['review_marker','duplicate_field','unknown_label','missing_required']);
+console.log('OK: rules-only templates, unknown fields, reordered aliases, new, missing and conflicting columns.');

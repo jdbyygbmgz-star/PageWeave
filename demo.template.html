@@ -52,6 +52,12 @@ tr:last-child td{border:none}tr:hover{background:#f7fbf9}.source{padding:0;color
 <button id="add">＋ 加页</button><button id="remove">删页</button></div>
 <textarea id="sheet" wrap="off" aria-label="原表内容" rows="8" spellcheck="false" placeholder="粘贴制表符分隔的表格，首行为列名"></textarea>
 <small id="info"></small><div id="mapping"></div>
+<div class="rule" id="templates" hidden>
+<div class="actions"><b>列名与合计规则</b>
+<input type="file" accept=".json,application/json" id="rules-file" hidden>
+<button id="load-rules">载入模板</button><button id="save-rules">保存模板</button>
+<button id="drop-rules" hidden>解除模板</button></div>
+<small id="rule-status"></small></div>
 <div class="rule"><label><input id="filter" type="checkbox"> 将指定行移到待核列表</label>
 <div class="actions"><select id="key" aria-label="标记列"></select>等于<input id="marker" aria-label="整格内容" value="合计"></div></div>
 </section>
@@ -106,6 +112,7 @@ function setup(name,reset=false){
   }
   state=states.get(mode);
   $('filter').checked=state.enabled;$('marker').value=state.marker;
+  $('templates').hidden=mode!=='custom';
   set('hint',hints[mode]);set('reset',mode==='custom'?'清空全部':'恢复示例');
   review=false;showPage(state.which);update();
 }
@@ -117,10 +124,13 @@ function showPage(i){
 }
 function configure(pages){
   const custom=mode==='custom';
-  const fields=custom?pages[0].header.map(name=>({name,aliases:[],required:true})):examples[mode].fields;
+  const fields=custom?(state.columns||pages[0].header).map(name=>({name,aliases:[],required:true})):examples[mode].fields;
   const names=fields.map(f=>f.name);
   $('mapping').replaceChildren();
   if(custom){
+    $('drop-rules').hidden=!state.columns;
+    set('rule-status',state.columns?'模板列顺序为 '+state.columns.join('、')+'。新列需要指定对应关系，缺列或冲突的页面将待核。':'保存列名、别名和标记规则，模板不含明细和文件名。');
+    set('hint',state.columns?'已按模板统一列顺序。请核对各页表头及待核项。':hints.custom);
     if(!names.length || names.includes('') || new Set(names).size!==names.length){
       $('key').replaceChildren();
       throw Error('请在第一页粘贴表格，首行列名应完整且不重复。');
@@ -144,6 +154,8 @@ function configure(pages){
   $('key').replaceChildren(new Option('选择标记列',''),...names.map(n=>new Option(n,n)));
   $('key').value=names.includes(state.key)?state.key:'';
   if(state.enabled&&(!$('key').value||!state.marker))throw Error('请选择标记列并填写需要移到待核列表的内容。');
+  if(state.columns&&pages.length===1&&!pages[0].header.length)
+    throw Error('已载入模板。请粘贴表格或导入 CSV。');
   return fields;
 }
 function update(){
@@ -196,6 +208,8 @@ function render(){
   const grid=$('grid');grid.replaceChildren();$('scroll').scrollTop=0;
   $('held').setAttribute('aria-pressed',review);$('good').setAttribute('aria-pressed',!review);
   set('held','待核 '+(output?.review.length||0));set('good','明细 '+(output?.records.length||0));
+  $('save-rules').disabled=!output||output.review.some(item=>item.row===1);
+  $('save-rules').title=$('save-rules').disabled?'请先核对所有表头':'仅保存规则';
   $('save').disabled=!output;$('copy').disabled=!output?.records.length;
   const rows=(review?output?.review:output?.records)||[];
   set('export',review?'导出待核 CSV':'导出明细 CSV');$('export').disabled=!rows.length;
@@ -224,13 +238,13 @@ $('reset').onclick=()=>{if(!state.changed||confirm('要覆盖当前表组的所�
 $('add').onclick=()=>{state.sheets.push('');state.files.push('');state.changed=true;showPage(state.sheets.length-1);update();$('sheet').focus()};
 $('remove').onclick=()=>{
   if(state.sheets[state.which]&&!confirm('删除本页并重新编号？'))return;
-  if(state.which===0&&mode==='custom'){state.aliases.clear();state.key=''}
+  if(!state.columns&&state.which===0&&mode==='custom'){state.aliases.clear();state.key=''}
   state.sheets.splice(state.which,1);state.files.splice(state.which,1);state.changed=true;showPage(Math.min(state.which,state.sheets.length-1));update();
 };
 $('sheet').oninput=e=>{
   const old=state.sheets[state.which];
   state.sheets[state.which]=e.target.value;state.changed=true;
-  if(mode==='custom'&&!state.which&&old.split('\n',1)[0]!==e.target.value.split('\n',1)[0]){state.aliases.clear();state.key=''}
+  if(mode==='custom'&&!state.columns&&!state.which&&old.split('\n',1)[0]!==e.target.value.split('\n',1)[0]){state.aliases.clear();state.key=''}
   update();
 };
 $('key').onchange=e=>{state.key=e.target.value;state.changed=true;update()};
@@ -245,6 +259,30 @@ function download(name,text,type){
   const a=document.createElement('a');a.href=url;a.download=name;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
+$('load-rules').onclick=()=>$('rules-file').click();
+$('rules-file').onchange=async e=>{
+  const [file]=e.target.files;e.target.value='';if(!file)return;
+  const target=state;
+  try{
+    if(file.size>1048576)throw Error('请选择小于 1 MB 的规则模板。');
+    const template=readTemplate(JSON.parse(await file.text()));
+    if(state!==target||mode!=='custom')return;
+    Object.assign(state,template,{changed:true});
+    $('filter').checked=state.enabled;$('marker').value=state.marker;
+    update();
+  }catch(err){set('message',err instanceof SyntaxError?'文件不是有效的 JSON，原设置未变。':err.message)}
+};
+$('save-rules').onclick=()=>{
+  try{
+    const template=makeTemplate(input.fields.map(f=>f.name),state);
+    download('pageweave-rules.json',JSON.stringify(template,null,2),'application/json');
+  }catch(err){set('message',err.message)}
+};
+$('drop-rules').onclick=()=>{
+  delete state.columns;
+  state.aliases.clear();state.key='';state.enabled=false;state.marker='合计';
+  $('filter').checked=false;$('marker').value=state.marker;update();
+};
 $('upload').onclick=()=>$('files').click();
 $('files').onchange=async e=>{
   const files=Array.from(e.target.files);

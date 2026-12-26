@@ -63,3 +63,32 @@ export function parse(text,page) {
   }
   return {rows,spans};
 }
+
+// Templates describe the expected schema, never the contents of a sheet.
+// Strict keys prevent a report or unrelated JSON from being treated as a rule file.
+export function readTemplate(data) {
+  const fail=()=>{throw Error('规则模板格式不正确，原设置未变。')};
+  const exact=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+    Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+  const name=v=>typeof v==='string'&&v.trim().length>0;
+  if(!exact(data,['format','columns','aliases','marker'])||
+      data.format!=='pageweave.rules/1'||!Array.isArray(data.columns)||!data.columns.length||
+      !data.columns.every(name)||new Set(data.columns).size!==data.columns.length||!Array.isArray(data.aliases))fail();
+  const columns=data.columns.slice(), aliases=new Map();
+  for(const entry of data.aliases){
+    if(!Array.isArray(entry)||entry.length!==2)fail();
+    const [from,to]=entry;
+    if(!name(from)||columns.includes(from)||aliases.has(from)||!columns.includes(to))fail();
+    aliases.set(from,to);
+  }
+  const rule=data.marker;
+  if(rule!==null&&(!exact(rule,['field','value'])||!columns.includes(rule.field)||!name(rule.value)))fail();
+  return {columns,aliases,enabled:!!rule,key:rule?.field||columns[0],marker:rule?.value||'合计'};
+}
+
+export function makeTemplate(columns,state){
+  const data={format:'pageweave.rules/1',columns,aliases:[...state.aliases].filter(([,to])=>to),
+    marker:state.enabled?{field:state.key,value:state.marker}:null};
+  readTemplate(data);
+  return data;
+}
