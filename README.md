@@ -114,3 +114,9 @@ let result = @pageweave.align(fields, pages, markers=[
 - `nonblank` 拦截空白值或缺列。前两项允许空字符串，必填值需再配置本项。
 
 先按结构和标记筛查，再按规则顺序报告首个问题，原因分别为 `invalid_decimal`、`invalid_date`、`empty_value`。未指定规则时不改变旧行为。未知字段和规则会触发 `invalid_schema`。
+
+## MoonBit CSV 读写
+
+`read_csv(text)` 返回 `Ok(rows)` 或含逻辑行号、列号和原因的 `Err(problem)`。支持逗号分列、首部 BOM、双引号转义及字段内换行。读入时保留空字段、前导零和列数异常的行，便于交给 `align` 复核。空文件返回零行。
+
+`write_csv(rows)` 对所有字段加引号，用 CRLF 分行。每行至少对应一格，零列的行写成一个空字段。编译到 JS 后，`decode_csv(text)` 和 `encode_csv(JSON.stringify(rows))` 分别返回含 rows 或 text 的 JSON 字符串。底层编码器忠实保留公式样式的文本，交给电子表格软件前须由调用方检查。

@@ -5,9 +5,19 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {annual} from './compare.js';
 const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
 const source = read('_build/js/release/build/pageweave.js');
-const tail = /export\s*\{\s*([\w$]+)\s+as\s+align_json\s*\}\s*;?\s*$/;
-if (!tail.test(source)) throw Error('Unexpected MoonBit export. Check the JS release build.');
-const compiled = source.replace(tail,'return $1;');
+// Only expose the three expected identifiers from the local release build.
+const tail = /export\s*\{([^{}]*)\}\s*;?\s*$/;
+const names = new Map();
+for (const part of (source.match(tail)?.[1] || '').split(',')) {
+  const match=part.trim().match(/^([\w$]+)\s+as\s+([\w$]+)$/);
+  if (!match) throw Error('Unexpected MoonBit export. Check the JS release build.');
+  names.set(match[2],match[1]);
+}
+const bindings=['align_json','decode_csv','encode_csv'].map(key=>{
+  if(!names.has(key))throw Error('Missing export '+key);
+  return key+':'+names.get(key);
+});
+const compiled = source.replace(tail,()=> 'return {'+bindings.join(',')+'};');
 if (/<\/script/i.test(compiled)) throw Error('Unsafe inline script terminator');
 const cases = {annual};
 for (const id of ['warehouse','orders','statement']) {

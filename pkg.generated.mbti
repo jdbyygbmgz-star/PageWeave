@@ -12,7 +12,15 @@ pub fn align_json(String) -> String
 
 pub fn audit_pages(Array[Page], ResultSet) -> Map[String, PageAudit]
 
+pub fn decode_csv(String) -> String
+
+pub fn encode_csv(String) -> String
+
 pub fn find_duplicates(Array[Record]) -> Array[DuplicateMatch]
+
+pub fn read_csv(String) -> Result[Array[Array[String]], CsvProblem]
+
+pub fn write_csv(Array[Array[String]]) -> String
 
 // Errors
 
@@ -21,6 +29,13 @@ pub fn find_duplicates(Array[Record]) -> Array[DuplicateMatch]
 pub(all) struct Cell {
   text : String
   column : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct CsvProblem {
+  row : Int32
+  column : Int32
+  error : String
 }
 
 #derive(@json.ToJson)

@@ -108,3 +108,12 @@ const calendar = run({
 assert.equal(calendar.records[0].cells[0].text,"2024-02-29");
 assert.deepEqual(calendar.audit['1'].reasons,{invalid_date:1,empty_value:1});
 assert.deepEqual(calendar.review.map(r=>r.row),[3,4]);
+
+import {decode_csv, encode_csv} from './_build/js/debug/build/pageweave.js';
+const tricky = ['','0014','a,b','"quoted"','a\nb','a\rb','\t','😄','中文','"','\uFEFF','a\r\nb'];
+const roundtrip = tricky.flatMap(a=>tricky.map(b=>[a,b,a+b,'']));
+const csv = JSON.parse(encode_csv(JSON.stringify(roundtrip))).text;
+assert.deepEqual(JSON.parse(decode_csv(csv)).rows,roundtrip);
+assert.deepEqual(JSON.parse(decode_csv('a,b\n1,"bad')),{row:2,column:2,error:'unclosed_quote'});
+assert.equal(JSON.parse(encode_csv('[[42]]')).error,'invalid_input');
+console.log('OK: 144 CSV round-trips and malformed input checks.');
