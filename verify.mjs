@@ -92,3 +92,10 @@ for (const p of original.pages) {
 assert.deepEqual(audited.audit['3'],{
   accepted:0,held:1,headers:1,reasons:{duplicate_field:1,blocked_by_header:1}
 });
+
+const copied = run({...orders, duplicates:true, pages:[
+  ...orders.pages, {...orders.pages[0],number:7}
+]});
+assert.equal(copied.records.length,5);
+assert.deepEqual(copied.duplicates, [2,3].map(row=>({page:7,row,first_page:1,first_row:row})));
+assert(!('duplicates' in got));

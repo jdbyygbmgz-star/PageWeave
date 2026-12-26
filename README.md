@@ -100,3 +100,7 @@ let result = @pageweave.align(fields, pages, markers=[
 ## 逐页核对
 
 在输入 JSON 的顶层增加 `"audit": true`，或在 MoonBit 中对同一次合并调用 `audit_pages(pages, result)`。每个页号都列出已合并行数、待核数据行数、待核表头数和各类原因的次数。逐页比较 `accepted + held` 与原始数据行数即可发现差异。重复页号的异常计入同一组，空页也保留零计数。默认输出格式保持不变。
+
+## 整行查重
+
+传入 `"duplicates": true` 或调用 `find_duplicates(result.records)`，可以查出列对齐后所有值都相同的明细。每条提示会指出当前行和首次出现的页码、行号。缺列与空值分别比较，列顺序不影响结果。同一订单下的不同商品仍是独立明细。即使整行相同，也只提示，不删行、不改合计。只在需要时开启此项以控制内存用量。

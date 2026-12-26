@@ -12,6 +12,8 @@ pub fn align_json(String) -> String
 
 pub fn audit_pages(Array[Page], ResultSet) -> Map[String, PageAudit]
 
+pub fn find_duplicates(Array[Record]) -> Array[DuplicateMatch]
+
 // Errors
 
 // Types and methods
@@ -19,6 +21,14 @@ pub fn audit_pages(Array[Page], ResultSet) -> Map[String, PageAudit]
 pub(all) struct Cell {
   text : String
   column : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct DuplicateMatch {
+  page : Int32
+  row : Int32
+  first_page : Int32
+  first_row : Int32
 }
 
 #derive(@json.FromJson)

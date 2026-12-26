@@ -6,6 +6,7 @@ priv struct Request {
   pages : Array[Page]
   markers : Array[Marker]?
   audit : Bool?
+  duplicates : Bool?
 }
 
 ///|
@@ -22,6 +23,9 @@ pub fn align_json(input : String) -> String {
   )
   let report = @json.to_json(result)
   if report is Object(fields) {
+    if request.duplicates is Some(true) {
+      fields["duplicates"] = @json.to_json(find_duplicates(result.records))
+    }
     if request.audit is Some(true) {
       fields["audit"] = @json.to_json(audit_pages(request.pages, result))
     }
