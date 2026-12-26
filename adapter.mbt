@@ -5,6 +5,7 @@ priv struct Request {
   fields : Array[Field]
   pages : Array[Page]
   markers : Array[Marker]?
+  audit : Bool?
 }
 
 ///|
@@ -14,9 +15,18 @@ pub fn align_json(input : String) -> String {
   let request : Request = @json.from_json(@json.parse(input)) catch {
     _ => return "{\"error\":\"invalid_input\"}"
   }
-  @json.to_json(
-    align(request.fields, request.pages, markers=request.markers.unwrap_or([])),
-  ).stringify()
+  let result = align(
+    request.fields,
+    request.pages,
+    markers=request.markers.unwrap_or([]),
+  )
+  let report = @json.to_json(result)
+  if report is Object(fields) {
+    if request.audit is Some(true) {
+      fields["audit"] = @json.to_json(audit_pages(request.pages, result))
+    }
+  }
+  report.stringify()
 }
 
 ///|

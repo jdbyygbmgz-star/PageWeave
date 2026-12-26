@@ -82,3 +82,13 @@ assert.equal(result.review.filter(r => r.reason === 'possible_header').length,12
 assert.equal(result.review.filter(r => r.reason === 'review_marker').length,12);
 assert.equal(result.records.reduce((s,r) => s + BigInt(r.cells[1].text), 0n),expectedCents);
 console.log('OK: 3 fixtures, malformed input, 12 months, 1200 accepted + 24 held, ' + expectedCents + ' cents.');
+
+const audited = run({...original, audit:true});
+assert(!('audit' in got));
+for (const p of original.pages) {
+  const {accepted,held}=audited.audit[p.number];
+  assert.equal(accepted+held,p.rows.length);
+}
+assert.deepEqual(audited.audit['3'],{
+  accepted:0,held:1,headers:1,reasons:{duplicate_field:1,blocked_by_header:1}
+});

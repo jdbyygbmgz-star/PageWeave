@@ -96,3 +96,7 @@ let result = @pageweave.align(fields, pages, markers=[
 ## 开发说明
 
 本项目为原创实现。Codex 根据用户指定的业务方向辅助完成了案例检索、代码编写、样例构造、测试和文档整理。尚无生产数据验证。许可证为 [MIT](LICENSE)。
+
+## 逐页核对
+
+在输入 JSON 的顶层增加 `"audit": true`，或在 MoonBit 中对同一次合并调用 `audit_pages(pages, result)`。每个页号都列出已合并行数、待核数据行数、待核表头数和各类原因的次数。逐页比较 `accepted + held` 与原始数据行数即可发现差异。重复页号的异常计入同一组，空页也保留零计数。默认输出格式保持不变。

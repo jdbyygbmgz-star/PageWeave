@@ -10,6 +10,8 @@ pub fn align(Array[Field], Array[Page], markers? : Array[Marker]) -> ResultSet
 
 pub fn align_json(String) -> String
 
+pub fn audit_pages(Array[Page], ResultSet) -> Map[String, PageAudit]
+
 // Errors
 
 // Types and methods
@@ -37,6 +39,14 @@ pub(all) struct Page {
   number : Int32
   header : Array[String]
   rows : Array[Array[String]]
+}
+
+#derive(@json.ToJson)
+pub(all) struct PageAudit {
+  accepted : Int32
+  held : Int32
+  headers : Int32
+  reasons : Map[String, Int32]
 }
 
 pub(all) struct Record {
