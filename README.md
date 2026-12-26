@@ -6,6 +6,8 @@ A MoonBit library for aligning extracted table pages by header, retaining source
 
 PageWeave 先按明确的列名和别名对齐，再将可用明细与需要检查的原始行分开。输入是已经提取的二维文本表格，输出保留原页号、行号和列号。库本身不联网，不需要模型或第三方依赖。
 
+**[查看对照实验与离线演示说明](EXPERIMENTS.md)**。在 12 张合成月表中，取消合计行规则会让明细总额从 8,394 元变成 16,788 元。可以在本地开关这条规则，点击复核项回到原表，也可以粘贴自己的表格。
+
 ## 用一张表看懂结果
 
 目标字段依次为“编号、数量、备注”。调用方明确声明“货号”对应“编号”，“件数”对应“数量”。第 2 页的表头却是“件数、货号”。
@@ -31,6 +33,13 @@ moon test --target js
 moon build --target js
 node run.mjs warehouse.json
 node verify.mjs
+```
+
+如需生成单文件离线演示，继续运行以下命令，打开生成的 `pageweave-offline.html`。该文件内嵌编译后的 MoonBit 核心、示例和许可声明。构建脚本默认在 `~/.moon/lib/core` 查找标准库的许可证和 NOTICE，自定义安装路径可设置 `MOON_HOME`。
+
+```sh
+moon build --target js --release
+node build-demo.js
 ```
 
 默认示例有 7 条数据，保留 4 条明细，3 条数据和 1 条表头等待复核。命令行把计数写入标准错误，JSON 结果写入标准输出。也可以从标准输入读取。默认遇到复核项仍然输出结果，添加 `--strict` 后有复核项就返回退出码 1，输入无法解码时返回 2。

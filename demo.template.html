@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>PageWeave · 表格合并与复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192f34;background:#f3f6f5;font:14px/1.55 system-ui,"PingFang SC",sans-serif;--ink:#075d50;--line:#dae3e0;--mute:#536e73}
+header,.line,.actions,nav,.stats{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding:17px max(4vw,calc((100% - 1250px)/2));background:white;gap:12px}b.logo{font-size:21px;letter-spacing:-.65px}
+header span{font-size:13px;color:var(--ink);margin-left:auto}main{width:min(92%,1250px);margin:26px auto}
+.line{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:-.6px}h2{font-size:17px}
+p,small,footer,summary{color:var(--mute);font-size:13px}p{margin:6px 0 13px}button,select,input,textarea{font:inherit;color:inherit;max-width:100%;background:white;border:1px solid #bdd0cc;border-radius:7px;padding:7px 11px;min-width:0}
+button,select,summary,label{cursor:pointer}button:hover:enabled,select:hover{border-color:var(--ink);background:#e9f6ef}
+button:disabled{cursor:default;opacity:.5}button.strong,button.strong:hover:enabled{background:var(--ink);border-color:var(--ink);color:white}
+:focus-visible{outline:3px solid #48a591;outline-offset:1px}input[type=checkbox]{accent-color:var(--ink);width:16px;height:16px;vertical-align:-3px}
+.workspace{display:grid;grid-template-columns:minmax(305px,37fr) minmax(435px,63fr);gap:18px;align-items:start}
+section{padding:20px;min-width:0;border:1px solid var(--line);background:white;border-radius:13px;box-shadow:0 2px 3px #1a533b04}
+textarea{display:block;width:100%;tab-size:11;font:14px/24px ui-monospace,Consolas,monospace;resize:vertical;padding:12px 14px;white-space:pre;min-height:140px;background:#f7f9fa;margin:10px 0}
+#switcher{flex:1}#marker{width:105px}#key{max-width:48%}.rule{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}.rule .actions,#mapping .line{margin-top:8px}#mapping label{overflow-wrap:anywhere}#mapping select{max-width:60%}
+.stats{margin:16px 0;padding:15px 0;border-block:1px solid var(--line);gap:0}.stats div{flex:1;min-width:86px;padding:0 12px;border-left:1px solid var(--line)}.stats div:first-child{padding-left:0;border:none}.stats div:last-child{flex:1.55;padding-right:0}
+strong{display:block;font-size:clamp(19px,1.8vw,26px);font-weight:620;letter-spacing:-.4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#total{color:var(--ink)}#countReview{color:#a45613}nav{gap:19px}nav button,.source{border:0;background:none;padding:5px 1px;border-radius:0}
+nav button[aria-pressed=true]{box-shadow:inset 0 -2px var(--ink);color:var(--ink);font-weight:bold}
+#scroll{max-height:316px;overflow:auto;margin:10px 0;border:1px solid var(--line);border-radius:7px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;white-space:pre;padding:8px 12px;height:39px;border-bottom:1px solid #edf0ef}th{background:#edf4f1;color:#315450;position:sticky;top:0;z-index:1}
+tr:last-child td{border:none}tr:hover{background:#f7fbf9}.source{padding:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.missing{color:#837359}.blank{color:#708583;font-style:italic}.warning{color:#964c14;background:#fcf3e4;padding:9px;border-radius:6px}
+#message:empty{display:none}#message{margin:10px 0 0}#hint{max-width:88ch}footer{margin:18px 0}summary{margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+[hidden]{display:none!important}@media(max-width:870px){.workspace{grid-template-columns:100%}section{padding:16px}textarea{height:155px}main{margin-top:18px}h1{font-size:23px}}
+@media(max-width:560px){.stats{row-gap:14px}.stats div,.stats div:last-child{flex:none;width:50%}.stats div:nth-child(odd){border:0;padding-left:0}header span{font-size:11px}section{padding:13px}.line{gap:6px}nav{gap:12px}}
+</style>
+<header>
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#075d50"/><path d="M7 8h7l5 8h6M7 16h6l5 8h7" stroke="#fff" fill="none" stroke-width="3"/><path d="M7 24h5l9-16h4" stroke="#95edb4" fill="none" stroke-width="3"/></svg>
+<b class="logo">PageWeave</b><span>●　离线运行 · 数据留在本机</span>
+</header>
+<main>
+<div class="line"><h1>表格合并与复核</h1>
+<div class="actions"><label for="mode">工作表组</label><select id="mode">
+<option value="annual">示例 · 12 个月的收款明细</option><option value="warehouse">示例 · 仓库清单</option>
+<option value="orders">示例 · 订单明细</option><option value="statement">示例 · 银行流水</option>
+<option value="custom">粘贴自己的表格</option></select></div></div>
+<p id="hint"></p>
+<div class="workspace">
+<section>
+<div class="line"><h2>原始表格</h2><button id="reset">恢复示例</button></div>
+<p>在 Excel 或 WPS 中连表头一起复制，每页粘贴一张表。</p>
+<div class="actions"><select id="switcher" aria-label="当前页"></select>
+<button id="add">＋ 加页</button><button id="remove">删页</button></div>
+<textarea id="sheet" wrap="off" aria-label="原表内容" rows="8" spellcheck="false" placeholder="粘贴制表符分隔的表格，首行为列名"></textarea>
+<small id="info"></small><div id="mapping"></div>
+<div class="rule"><label><input id="filter" type="checkbox"> 将指定行移到待核列表</label>
+<div class="actions"><select id="key" aria-label="标记列"></select>等于<input id="marker" aria-label="整格内容" value="合计"></div></div>
+</section>
+<section>
+<div class="line"><h2>合并结果</h2><div class="actions">
+<button id="save">保存 JSON</button><button class="strong" id="copy">复制明细</button></div></div>
+<div class="stats" aria-live="polite">
+<div><small>输入数据行</small><strong id="countInput">—</strong></div>
+<div><small>已合并</small><strong id="countGood">—</strong></div>
+<div><small>待核数据行</small><strong id="countReview">—</strong></div>
+<div><small id="lastLabel">明细合计（元）</small><strong id="total">—</strong></div>
+</div>
+<div class="line"><nav><button id="good">明细</button><button id="held">待核</button></nav><small id="trace">点击来源定位原行</small></div>
+<div id="scroll"><table id="grid"></table></div>
+<div class="line"><small id="range"></small><div class="actions"><button id="back">上一页</button><button id="next">下一页</button></div></div>
+<p id="message" class="warning" role="status"></p>
+</section>
+</div>
+<footer>先将粘贴目标设为文本格式，避免表格软件改写长编号和前导零。复制时缺列与空值均留空，保存 JSON 可保留两者区别、原始输入及复核原因。关闭页面前请保存结果。
+<details><summary>关于工具与开源许可</summary>页面使用 MoonBit 编译的 PageWeave 完成对齐。示例数据为合成数据。项目由 Codex 辅助开发。<pre><!--LICENSES--></pre></details></footer>
+</main>
+<script>
+'use strict';
+const align = (()=>{ /*MOONBIT*/ })();
+const examples = /*EXAMPLES*/{};
+
+const $ = id => document.getElementById(id);
+const set = (id,x) => { $(id).textContent = x; };
+const reason = {
+  missing_header:'未提供表头',empty_label:'列名为空',unknown_label:'有未指定对应关系的列',ambiguous_label:'一列对应多个字段',
+  duplicate_field:'多列指向同一字段',missing_required:'缺少必填列',wrong_width:'列数与表头不符',possible_header:'疑似重复表头',
+  blocked_by_header:'请先核对本页表头',review_marker:'命中指定内容',invalid_schema:'字段设置无效'
+};
+const hints = {
+  annual:'试试取消合计行规则。12 张月表各有一行合计，混入明细后，全年总额会翻倍。原表金额以分为单位。',
+  warehouse:'第二页的数量排在货号前面。查看编号 0014 的来源，再看看第三页的编号和货号为什么会冲突。',
+  orders:'同一个订单可以有多个货号。请核对第三页新增的附加费列，再决定如何处理。',
+  statement:'第三页只写了“金额”，没有标明收支方向。先保留原行，等确认后再改列名。',
+  custom:'以第一页的表头确定输出顺序，所有列都必须出现。其他页的列名不一样时，请在原表下方指定对应关系。'
+};
+const node = (tag,text,cls='') => {const n=document.createElement(tag);n.textContent=text;n.className=cls;return n};
+const states = new Map();
+let mode, state, output, input, offsets, review=false, start=0;
+const size = 25;
+// Spreadsheet clipboard text. Keep trailing tabs, leading zeros and quoted line breaks.
+// Offsets index the textarea value, whose line endings have been normalized to LF.
+function parse(text,page) {
+  const rows=[], spans=[];
+  let row=[],value='',quoted=false,closed=false,begin=0;
+  const bad=()=>{throw Error('第 '+page+' 页第 '+(rows.length+1)+' 行的引号未配对，请核对原文。')};
+  for(let i=0;i<=text.length;i++){
+    const ch=text[i];
+    if(quoted){
+      if(ch===undefined) bad();
+      if(ch!=='"') value+=ch;
+      else if(text[i+1]==='"'){value+='"';i++}
+      else {quoted=false;closed=true}
+    }else if(ch==='\t'||ch==='\n'||ch===undefined){
+      if(ch===undefined&&begin===i) break;
+      row.push(value);value='';closed=false;
+      if(ch!=='\t'){rows.push(row);spans.push([begin,i]);row=[];begin=i+1}
+    }else if(closed) bad();
+    else if(ch==='"'&&!value) quoted=true;
+    else value+=ch;
+  }
+  return {rows,spans};
+}
+function setup(name,reset=false){
+  mode=name;
+  if(reset || !states.has(mode)) {
+    const sample=examples[mode];
+    const sheets=sample?sample.pages.map(p=>[p.header,...p.rows].map(row=>row.join('\t')).join('\n')):[''];
+    states.set(mode,{sheets,which:0,aliases:new Map(),enabled:!!sample?.markers,key:sample?.fields[0].name||'',marker:'合计',changed:false});
+  }
+  state=states.get(mode);
+  $('filter').checked=state.enabled;$('marker').value=state.marker;
+  set('hint',hints[mode]);set('reset',mode==='custom'?'清空全部':'恢复示例');
+  review=false;showPage(state.which);update();
+}
+function showPage(i){
+  state.which=i;
+  $('switcher').replaceChildren(...state.sheets.map((_,j)=>new Option('第 '+(j+1)+' 页',j)));
+  $('switcher').value=i;$('sheet').value=state.sheets[i];$('sheet').scrollTop=0;
+  $('remove').disabled=state.sheets.length===1;
+}
+function configure(pages){
+  const custom=mode==='custom';
+  const fields=custom?pages[0].header.map(name=>({name,aliases:[],required:true})):examples[mode].fields;
+  const names=fields.map(f=>f.name);
+  $('mapping').replaceChildren();
+  if(custom){
+    if(!names.length || names.includes('') || new Set(names).size!==names.length){
+      $('key').replaceChildren();
+      throw Error('请在第一页粘贴表格，首行列名应完整且不重复。');
+    }
+    const unknown=new Set(pages.flatMap(p=>p.header).filter(h=>h&&!names.includes(h)));
+    for(const label of unknown) {
+      const box=node('div','','line'), select=document.createElement('select');
+      const prompt=node('label','“'+label+'” 对应');
+      prompt.htmlFor=select.id='alias-'+$('mapping').childElementCount;
+      select.add(new Option('暂不匹配',''));
+      for(const name of names)select.add(new Option(name,name));
+      const dest=fields.find(f=>f.name===state.aliases.get(label));
+      if(dest){select.value=dest.name;dest.aliases.push(label)}
+      select.onchange=()=>{state.aliases.set(label,select.value);state.changed=true;update()};
+      box.append(prompt,select);$('mapping').append(box);
+    }
+  }
+  const aliases=fields.flatMap(f=>f.aliases.map(a=>a+' → '+f.name));
+  set('info',aliases.length?aliases.join('　·　'):'按表头原文精确匹配');
+  if(!state.key && !state.enabled)state.key=names[0];
+  $('key').replaceChildren(new Option('选择标记列',''),...names.map(n=>new Option(n,n)));
+  $('key').value=names.includes(state.key)?state.key:'';
+  if(state.enabled&&(!$('key').value||!state.marker))throw Error('请选择标记列并填写需要移到待核列表的内容。');
+  return fields;
+}
+function update(){
+  start=0;set('message','');set('info','');
+  $('marker').disabled=$('key').disabled=!state.enabled;
+  $('mapping').replaceChildren();
+  try{
+    offsets=[];
+    const pages=state.sheets.map((text,i)=>{
+      const {rows,spans}=parse(text,i+1);offsets.push(spans);
+      const [header=[],...data]=rows;
+      return {number:i+1,header,rows:data};
+    });
+    const fields=configure(pages);
+    input={fields,pages,markers:state.enabled?[{field:state.key,value:state.marker}]:[]};
+    output=JSON.parse(align(JSON.stringify(input)));
+    if(output.error)throw Error('表格无法读取，请检查内容。');
+    const {records,review:held}=output, headers=held.filter(r=>r.row===1).length;
+    const fmt=n=>n.toLocaleString('en-US');
+    set('countGood',fmt(records.length));set('countReview',fmt(held.length-headers));
+    set('countInput',fmt(pages.reduce((n,p)=>n+p.rows.length,0)));
+    if(mode==='annual'){
+      set('lastLabel','明细合计（元）');
+      const cents=records.map(r=>r.cells[1].text);
+      if(cents.length && cents.every(v=>/^\d+$/.test(v))){
+        const sum=cents.reduce((s,v)=>s+BigInt(v),0n);
+        set('total',fmt(sum/100n)+'.'+String(sum%100n).padStart(2,'0'));
+      }else set('total','—');
+    }else{set('lastLabel','待核表头');set('total',fmt(headers))}
+    if(headers)set('message','另有 '+headers+' 个表头待核。请在待核列表中点击来源查看原表。');
+    else if(mode==='annual'&&!state.changed&&!state.enabled)set('message','合计行也进入了明细，年度总额比原始明细多出 8,394.00 元。');
+    if(!records.length&&held.length)review=true;
+    if(!held.length)review=false;
+  }catch(err){
+    output=null;
+    for(const id of ['countGood','countReview','countInput','total'])set(id,'—');
+    set('message',err.message);
+  }
+  render();
+}
+function locate(r){
+  showPage(r.page-1);
+  const sheet=$('sheet'),[a,b]=offsets[r.page-1][r.row-1]||[0,0];
+  sheet.focus();sheet.setSelectionRange(a,b);
+  sheet.scrollTop=Math.max(0,(sheet.value.slice(0,a).split('\n').length-2)*24);
+}
+
+function render(){
+  const grid=$('grid');grid.replaceChildren();$('scroll').scrollTop=0;
+  $('held').setAttribute('aria-pressed',review);$('good').setAttribute('aria-pressed',!review);
+  set('held','待核 '+(output?.review.length||0));set('good','明细 '+(output?.records.length||0));
+  $('save').disabled=!output;$('copy').disabled=!output?.records.length;
+  const rows=(review?output?.review:output?.records)||[];
+  $('back').disabled=!start;$('next').disabled=start+size>=rows.length;
+  set('range',rows.length?(start+1)+' – '+Math.min(start+size,rows.length)+' / '+rows.length:'');
+  set('trace',review?'含表头 · 点击来源定位原行':'点击来源定位原行');
+  if(!rows.length){grid.insertRow().append(node('td',!output?'等待输入':review?'没有待核项':'暂无明细'));return}
+  const header=grid.createTHead().insertRow();
+  const columns=review?['原因','原始内容']:input.fields.map(f=>f.name);
+  for(const label of ['来源',...columns])header.append(node('th',label));
+  const body=grid.createTBody();
+  for(const r of rows.slice(start,start+size)){
+    const tr=body.insertRow(), source=node('button',r.page+' 页 · '+r.row+' 行','source');
+    source.onclick=()=>locate(r);tr.insertCell().append(source);
+    if(review){
+      tr.append(node('td',reason[r.reason]||r.reason),node('td',JSON.stringify(r.original)));
+    }else for(const cell of r.cells){
+      const td=node('td',!cell?'缺列':cell.text||'空值',!cell?'missing':cell.text?'':'blank');
+      td.title=cell?'原表第 '+cell.column+' 列':'源页没有这列';tr.append(td);
+    }
+  }
+}
+$('switcher').onchange=e=>showPage(Number(e.target.value));
+$('mode').onchange=e=>setup(e.target.value);
+$('reset').onclick=()=>{if(!state.changed||confirm('要覆盖当前表组的所有改动吗？'))setup(mode,true)};
+$('add').onclick=()=>{state.sheets.push('');state.changed=true;showPage(state.sheets.length-1);update();$('sheet').focus()};
+$('remove').onclick=()=>{
+  if(state.sheets[state.which]&&!confirm('删除本页并重新编号？'))return;
+  if(state.which===0&&mode==='custom'){state.aliases.clear();state.key=''}
+  state.sheets.splice(state.which,1);state.changed=true;showPage(Math.min(state.which,state.sheets.length-1));update();
+};
+$('sheet').oninput=e=>{
+  const old=state.sheets[state.which];
+  state.sheets[state.which]=e.target.value;state.changed=true;
+  if(mode==='custom'&&!state.which&&old.split('\n',1)[0]!==e.target.value.split('\n',1)[0]){state.aliases.clear();state.key=''}
+  update();
+};
+$('key').onchange=e=>{state.key=e.target.value;state.changed=true;update()};
+$('marker').oninput=e=>{state.marker=e.target.value;state.changed=true;update()};
+$('filter').onchange=e=>{state.enabled=e.target.checked;update()};
+$('good').onclick=()=>{review=false;start=0;render()};
+$('held').onclick=()=>{review=true;start=0;render()};
+$('next').onclick=()=>{start+=size;render()};
+$('back').onclick=()=>{start-=size;render()};
+$('save').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify({input,...output},null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='pageweave-'+mode+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+};
+$('copy').onclick=async()=>{
+  const data=[input.fields.map(f=>f.name),...output.records.map(r=>r.cells.map(c=>c?.text??''))];
+  if(data.some(row=>row.some(v=>/[\t\r\n"]|^[\s\u0000-\u001f]*[=+@＝＋＠－-]/.test(v)))){
+    set('message','含公式起始符、引号、制表符或换行，已暂停复制。请保存 JSON 以保留原值。');return;
+  }
+  try{
+    await navigator.clipboard.writeText(data.map(row=>row.join('\t')).join('\n'));
+    set('message','已复制表头和 '+(data.length-1)+' 行明细。请粘贴到已设为文本格式的单元格。');
+  }catch{set('message','浏览器未允许复制，请保存 JSON。')}
+};
+setup('annual');
+</script>
+</html>
