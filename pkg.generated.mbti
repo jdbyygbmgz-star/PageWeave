@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn align(Array[Field], Array[Page], markers? : Array[Marker]) -> ResultSet
+pub fn align(Array[Field], Array[Page], markers? : Array[Marker], checks? : Array[ValueCheck]) -> ResultSet
 
 pub fn align_json(String) -> String
 
@@ -78,6 +78,12 @@ pub(all) struct Review {
   row : Int32
   reason : String
   original : Array[String]
+}
+
+#derive(@json.FromJson)
+pub(all) struct ValueCheck {
+  field : String
+  kind : String
 }
 
 // Type aliases

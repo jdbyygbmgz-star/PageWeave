@@ -104,3 +104,13 @@ let result = @pageweave.align(fields, pages, markers=[
 ## 整行查重
 
 传入 `"duplicates": true` 或调用 `find_duplicates(result.records)`，可以查出列对齐后所有值都相同的明细。每条提示会指出当前行和首次出现的页码、行号。缺列与空值分别比较，列顺序不影响结果。同一订单下的不同商品仍是独立明细。即使整行相同，也只提示，不删行、不改合计。只在需要时开启此项以控制内存用量。
+
+## 可选的单元格校验
+
+在输入中添加 `"checks":[{"field":"金额","kind":"decimal"},{"field":"交易日","kind":"date"}]`。字段必须用配置中的标准名。也可以向 MoonBit 的 `align` 传入 `checks`。
+
+- `decimal` 允许可选的正负号、整数部分及可选的小数部分。不接受千位符或指数。原值始终保留为字符串。
+- `date` 按公历检查 YYYY-MM-DD，包括闰年和每月实际天数。
+- `nonblank` 拦截空白值或缺列。前两项允许空字符串，必填值需再配置本项。
+
+先按结构和标记筛查，再按规则顺序报告首个问题，原因分别为 `invalid_decimal`、`invalid_date`、`empty_value`。未指定规则时不改变旧行为。未知字段和规则会触发 `invalid_schema`。

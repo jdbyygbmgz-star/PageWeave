@@ -112,6 +112,7 @@ pub fn align(
   fields : Array[Field],
   pages : Array[Page],
   markers~ : Array[Marker] = [],
+  checks~ : Array[ValueCheck] = [],
 ) -> ResultSet {
   let records : Array[Record] = []
   let review : Array[Review] = []
@@ -132,6 +133,19 @@ pub fn align(
         values[rule.value] = true
         flagged[i] = values
       }
+      _ => schema_ok = false
+    }
+  }
+  let rules : Array[(Int32, String)] = []
+  for check in checks {
+    match names.get(check.field) {
+      Some(i) if i >= 0 &&
+        fields[i].name == check.field &&
+        (
+          check.kind == "date" ||
+          check.kind == "decimal" ||
+          check.kind == "nonblank"
+        ) => rules.push((i, check.kind))
       _ => schema_ok = false
     }
   }
@@ -157,11 +171,11 @@ pub fn align(
         original: sheet.header.copy(),
       })
     }
-    let checks : Array[(Int32, Map[String, Bool])] = []
+    let markers_by_col : Array[(Int32, Map[String, Bool])] = []
     if problem == "" {
       for dest, reasons in flagged {
         if plan[dest] >= 0 {
-          checks.push((plan[dest], reasons))
+          markers_by_col.push((plan[dest], reasons))
         }
       }
     }
@@ -172,10 +186,10 @@ pub fn align(
         "wrong_width"
       } else if values == sheet.header {
         "possible_header"
-      } else if checks.any(fn(pair) { pair.1.contains(values[pair.0]) }) {
+      } else if markers_by_col.any(fn(pair) { pair.1.contains(values[pair.0]) }) {
         "review_marker"
       } else {
-        ""
+        check_values(rules, plan, values)
       }
       if reason != "" {
         review.push({

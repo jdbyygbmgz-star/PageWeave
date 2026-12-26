@@ -5,6 +5,7 @@ priv struct Request {
   fields : Array[Field]
   pages : Array[Page]
   markers : Array[Marker]?
+  checks : Array[ValueCheck]?
   audit : Bool?
   duplicates : Bool?
 }
@@ -19,6 +20,7 @@ pub fn align_json(input : String) -> String {
   let result = align(
     request.fields,
     request.pages,
+    checks=request.checks.unwrap_or([]),
     markers=request.markers.unwrap_or([]),
   )
   let report = @json.to_json(result)

@@ -99,3 +99,12 @@ const copied = run({...orders, duplicates:true, pages:[
 assert.equal(copied.records.length,5);
 assert.deepEqual(copied.duplicates, [2,3].map(row=>({page:7,row,first_page:1,first_row:row})));
 assert(!('duplicates' in got));
+
+const calendar = run({
+  fields:[{name:"日期",aliases:["交易日"],required:true}],
+  pages:[{number:1,header:["交易日"],rows:[["2024-02-29"],["2023-02-29"],[""]]}],
+  checks:[{field:"日期",kind:"date"},{field:"日期",kind:"nonblank"}],audit:true
+});
+assert.equal(calendar.records[0].cells[0].text,"2024-02-29");
+assert.deepEqual(calendar.audit['1'].reasons,{invalid_date:1,empty_value:1});
+assert.deepEqual(calendar.review.map(r=>r.row),[3,4]);
