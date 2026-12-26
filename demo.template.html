@@ -40,12 +40,14 @@ tr:last-child td{border:none}tr:hover{background:#f7fbf9}.source{padding:0;color
 <div class="actions"><label for="mode">工作表组</label><select id="mode">
 <option value="annual">示例 · 12 个月的收款明细</option><option value="warehouse">示例 · 仓库清单</option>
 <option value="orders">示例 · 订单明细</option><option value="statement">示例 · 银行流水</option>
-<option value="custom">粘贴自己的表格</option></select></div></div>
+<option value="custom">我的表格 · 粘贴或导入</option></select></div></div>
 <p id="hint"></p>
 <div class="workspace">
 <section>
-<div class="line"><h2>原始表格</h2><button id="reset">恢复示例</button></div>
-<p>在 Excel 或 WPS 中连表头一起复制，每页粘贴一张表。</p>
+<div class="line"><h2>原始表格</h2><div class="actions">
+<input id="files" type="file" accept=".csv,text/csv" multiple hidden>
+<button id="upload">导入 CSV</button><button id="reset">恢复示例</button></div></div>
+<p>逐页粘贴含表头的表格，或一次选择多份 UTF-8 CSV 追加到“我的表格”。</p>
 <div class="actions"><select id="switcher" aria-label="当前页"></select>
 <button id="add">＋ 加页</button><button id="remove">删页</button></div>
 <textarea id="sheet" wrap="off" aria-label="原表内容" rows="8" spellcheck="false" placeholder="粘贴制表符分隔的表格，首行为列名"></textarea>
@@ -55,7 +57,7 @@ tr:last-child td{border:none}tr:hover{background:#f7fbf9}.source{padding:0;color
 </section>
 <section>
 <div class="line"><h2>合并结果</h2><div class="actions">
-<button id="save">保存 JSON</button><button class="strong" id="copy">复制明细</button></div></div>
+<button id="export">导出明细 CSV</button><button id="save">保存 JSON</button><button class="strong" id="copy">复制明细</button></div></div>
 <div class="stats" aria-live="polite">
 <div><small>输入数据行</small><strong id="countInput">—</strong></div>
 <div><small>已合并</small><strong id="countGood">—</strong></div>
@@ -68,7 +70,7 @@ tr:last-child td{border:none}tr:hover{background:#f7fbf9}.source{padding:0;color
 <p id="message" class="warning" role="status"></p>
 </section>
 </div>
-<footer>先将粘贴目标设为文本格式，避免表格软件改写长编号和前导零。复制时缺列与空值均留空，保存 JSON 可保留两者区别、原始输入及复核原因。关闭页面前请保存结果。
+<footer>导入 CSV 或粘贴结果到表格软件时，先将编号列设为文本格式，避免表格软件改写长编号和前导零。复制时缺列与空值均留空，保存 JSON 可保留两者区别、原始输入及复核原因。关闭页面前请保存结果。
 <details><summary>关于工具与开源许可</summary>页面使用 MoonBit 编译的 PageWeave 完成对齐。示例数据为合成数据。项目由 Codex 辅助开发。<pre><!--LICENSES--></pre></details></footer>
 </main>
 <script>
@@ -94,35 +96,13 @@ const node = (tag,text,cls='') => {const n=document.createElement(tag);n.textCon
 const states = new Map();
 let mode, state, output, input, offsets, review=false, start=0;
 const size = 25;
-// Spreadsheet clipboard text. Keep trailing tabs, leading zeros and quoted line breaks.
-// Offsets index the textarea value, whose line endings have been normalized to LF.
-function parse(text,page) {
-  const rows=[], spans=[];
-  let row=[],value='',quoted=false,closed=false,begin=0;
-  const bad=()=>{throw Error('第 '+page+' 页第 '+(rows.length+1)+' 行的引号未配对，请核对原文。')};
-  for(let i=0;i<=text.length;i++){
-    const ch=text[i];
-    if(quoted){
-      if(ch===undefined) bad();
-      if(ch!=='"') value+=ch;
-      else if(text[i+1]==='"'){value+='"';i++}
-      else {quoted=false;closed=true}
-    }else if(ch==='\t'||ch==='\n'||ch===undefined){
-      if(ch===undefined&&begin===i) break;
-      row.push(value);value='';closed=false;
-      if(ch!=='\t'){rows.push(row);spans.push([begin,i]);row=[];begin=i+1}
-    }else if(closed) bad();
-    else if(ch==='"'&&!value) quoted=true;
-    else value+=ch;
-  }
-  return {rows,spans};
-}
+/*OFFLINE*/
 function setup(name,reset=false){
   mode=name;
   if(reset || !states.has(mode)) {
     const sample=examples[mode];
     const sheets=sample?sample.pages.map(p=>[p.header,...p.rows].map(row=>row.join('\t')).join('\n')):[''];
-    states.set(mode,{sheets,which:0,aliases:new Map(),enabled:!!sample?.markers,key:sample?.fields[0].name||'',marker:'合计',changed:false});
+    states.set(mode,{sheets,files:sheets.map(()=>""),which:0,aliases:new Map(),enabled:!!sample?.markers,key:sample?.fields[0].name||'',marker:'合计',changed:false});
   }
   state=states.get(mode);
   $('filter').checked=state.enabled;$('marker').value=state.marker;
@@ -131,7 +111,7 @@ function setup(name,reset=false){
 }
 function showPage(i){
   state.which=i;
-  $('switcher').replaceChildren(...state.sheets.map((_,j)=>new Option('第 '+(j+1)+' 页',j)));
+  $('switcher').replaceChildren(...state.sheets.map((_,j)=>new Option('第 '+(j+1)+' 页'+(state.files[j]?' · '+state.files[j]:''),j)));
   $('switcher').value=i;$('sheet').value=state.sheets[i];$('sheet').scrollTop=0;
   $('remove').disabled=state.sheets.length===1;
 }
@@ -206,7 +186,8 @@ function update(){
 }
 function locate(r){
   showPage(r.page-1);
-  const sheet=$('sheet'),[a,b]=offsets[r.page-1][r.row-1]||[0,0];
+  const sheet=$('sheet'), span=offsets[r.page-1][r.row-1]||[0,0];
+  const [a,b]=span.map(n=>state.sheets[r.page-1].slice(0,n).replace(/\r\n?/g,'\n').length);
   sheet.focus();sheet.setSelectionRange(a,b);
   sheet.scrollTop=Math.max(0,(sheet.value.slice(0,a).split('\n').length-2)*24);
 }
@@ -217,6 +198,7 @@ function render(){
   set('held','待核 '+(output?.review.length||0));set('good','明细 '+(output?.records.length||0));
   $('save').disabled=!output;$('copy').disabled=!output?.records.length;
   const rows=(review?output?.review:output?.records)||[];
+  set('export',review?'导出待核 CSV':'导出明细 CSV');$('export').disabled=!rows.length;
   $('back').disabled=!start;$('next').disabled=start+size>=rows.length;
   set('range',rows.length?(start+1)+' – '+Math.min(start+size,rows.length)+' / '+rows.length:'');
   set('trace',review?'含表头 · 点击来源定位原行':'点击来源定位原行');
@@ -239,11 +221,11 @@ function render(){
 $('switcher').onchange=e=>showPage(Number(e.target.value));
 $('mode').onchange=e=>setup(e.target.value);
 $('reset').onclick=()=>{if(!state.changed||confirm('要覆盖当前表组的所有改动吗？'))setup(mode,true)};
-$('add').onclick=()=>{state.sheets.push('');state.changed=true;showPage(state.sheets.length-1);update();$('sheet').focus()};
+$('add').onclick=()=>{state.sheets.push('');state.files.push('');state.changed=true;showPage(state.sheets.length-1);update();$('sheet').focus()};
 $('remove').onclick=()=>{
   if(state.sheets[state.which]&&!confirm('删除本页并重新编号？'))return;
   if(state.which===0&&mode==='custom'){state.aliases.clear();state.key=''}
-  state.sheets.splice(state.which,1);state.changed=true;showPage(Math.min(state.which,state.sheets.length-1));update();
+  state.sheets.splice(state.which,1);state.files.splice(state.which,1);state.changed=true;showPage(Math.min(state.which,state.sheets.length-1));update();
 };
 $('sheet').oninput=e=>{
   const old=state.sheets[state.which];
@@ -258,13 +240,40 @@ $('good').onclick=()=>{review=false;start=0;render()};
 $('held').onclick=()=>{review=true;start=0;render()};
 $('next').onclick=()=>{start+=size;render()};
 $('back').onclick=()=>{start-=size;render()};
-$('save').onclick=()=>{
-  const url=URL.createObjectURL(new Blob([JSON.stringify({input,...output},null,2)],{type:'application/json'}));
-  const a=document.createElement('a');a.href=url;a.download='pageweave-'+mode+'.json';a.click();
+function download(name,text,type){
+  const url=URL.createObjectURL(new Blob([text],{type}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+$('upload').onclick=()=>$('files').click();
+$('files').onchange=async e=>{
+  const files=Array.from(e.target.files);
+  e.target.value='';
+  if(!files.length)return;
+  $('upload').disabled=true;
+  try{
+    const batch=[];
+    for(const file of files)batch.push(csvSheet(await file.arrayBuffer(),file.name,decode_csv));
+    // Commit the batch only after every file has parsed.
+    if(mode!=='custom'){$('mode').value='custom';setup('custom')}
+    const empty=state.sheets.length===1&&!state.sheets[0];
+    const first=empty?0:state.sheets.length;
+    state.sheets.splice(first,empty?1:0,...batch);
+    state.files.splice(first,empty?1:0,...files.map(f=>f.name));
+    state.changed=true;showPage(first);update();
+  }catch(err){set('message',err.message)}
+  finally{$('upload').disabled=false}
+};
+$('save').onclick=()=>download('pageweave-'+mode+'.json',
+  JSON.stringify({input,files:state.files,...output},null,2),'application/json');
+$('export').onclick=()=>{
+  try{
+    const rows=makeCsvRows(input,output,state.files,review,reason);
+    download('pageweave-'+(review?'review':'records')+'.csv',spreadsheetCsv(rows,encode_csv),'text/csv;charset=utf-8');
+  }catch(err){set('message',err.message)}
 };
 $('copy').onclick=async()=>{
-  const data=[input.fields.map(f=>f.name),...output.records.map(r=>r.cells.map(c=>c?.text??''))];
+  const data=makeCsvRows(input,output,state.files,false,reason);
   if(data.some(row=>row.some(v=>/[\t\r\n"]|^[\s\u0000-\u001f]*[=+@＝＋＠－-]/.test(v)))){
     set('message','含公式起始符、引号、制表符或换行，已暂停复制。请保存 JSON 以保留原值。');return;
   }

@@ -28,6 +28,7 @@ const core = join(process.env.MOON_HOME || join(homedir(),".moon"),"lib","core")
 const legal = [read("LICENSE"),"MoonBit core · Apache-2.0",...["LICENSE","NOTICE"].map(k=>readFileSync(join(core,k),"utf8"))].join("\n\n");
 const html = read('demo.template.html')
   .replace("<!--LICENSES-->",()=>legal.replaceAll("&","&amp;").replaceAll("<","&lt;"))
+  .replace('/*OFFLINE*/',()=>read('offline.js').replace(/^export function /gm,'function '))
   .replace('/*MOONBIT*/',()=>compiled)
   .replace('/*EXAMPLES*/{}',()=>JSON.stringify(cases).replaceAll('<','\\u003c'));
 writeFileSync(process.argv[2] || 'pageweave-offline.html',html);
