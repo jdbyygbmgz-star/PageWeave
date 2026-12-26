@@ -30,6 +30,13 @@ tr:last-child td{border:none}tr:hover{background:#f7fbf9}.source{padding:0;color
 #message:empty{display:none}#message{margin:10px 0 0}#hint{max-width:88ch}footer{margin:18px 0}summary{margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 [hidden]{display:none!important}@media(max-width:870px){.workspace{grid-template-columns:100%}section{padding:16px}textarea{height:155px}main{margin-top:18px}h1{font-size:23px}}
 @media(max-width:560px){.stats{row-gap:14px}.stats div,.stats div:last-child{flex:none;width:50%}.stats div:nth-child(odd){border:0;padding-left:0}header span{font-size:11px}section{padding:13px}.line{gap:6px}nav{gap:12px}}
+#audit{margin:0 0 14px;border:1px solid var(--line);border-radius:8px;background:#f8fbfa}
+#audit summary{padding:10px 12px;margin:0;color:var(--ink);font-weight:600}
+#audit-content{padding:0 12px 12px}#audit-grid,#matches{overflow:auto;max-height:210px}
+#audit-grid td,#audit-grid th{padding:5px 9px;height:32px}
+#matches .line{padding:5px 0;border-top:1px solid var(--line)}
+#audit-content p{margin:7px 0}#audit-content .actions{margin-top:8px}
+#check-col{max-width:45%}#audit-actions select{padding:5px 7px;font-size:13px}
 </style>
 <header>
 <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#075d50"/><path d="M7 8h7l5 8h6M7 16h6l5 8h7" stroke="#fff" fill="none" stroke-width="3"/><path d="M7 24h5l9-16h4" stroke="#95edb4" fill="none" stroke-width="3"/></svg>
@@ -70,6 +77,19 @@ tr:last-child td{border:none}tr:hover{background:#f7fbf9}.source{padding:0;color
 <div><small>待核数据行</small><strong id="countReview">—</strong></div>
 <div><small id="lastLabel">明细合计（元）</small><strong id="total">—</strong></div>
 </div>
+<details id="audit">
+<summary id="audit-title">逐页核对与查重</summary>
+<div id="audit-content">
+<div id="audit-grid"></div>
+<p>表头问题另计。点击页码可查看输入表格。</p>
+<div class="actions" id="audit-actions">
+<label><input type="checkbox" id="duplicates"> 检查整行重复</label>
+<select id="check-kind" aria-label="本批次校验"><option value="">不校验单元格</option>
+<option value="decimal">十进制数</option><option value="date">日期 YYYY-MM-DD</option><option value="nonblank">非空</option></select>
+<select id="check-col" aria-label="校验列" hidden></select></div>
+<small>本批次设置，单元格校验失败的行进入待核。查重只提示，明细和合计保持不变。</small>
+<p id="match-count"></p><div id="matches"></div>
+</div></details>
 <div class="line"><nav><button id="good">明细</button><button id="held">待核</button></nav><small id="trace">点击来源定位原行</small></div>
 <div id="scroll"><table id="grid"></table></div>
 <div class="line"><small id="range"></small><div class="actions"><button id="back">上一页</button><button id="next">下一页</button></div></div>
@@ -87,6 +107,7 @@ const examples = /*EXAMPLES*/{};
 const $ = id => document.getElementById(id);
 const set = (id,x) => { $(id).textContent = x; };
 const reason = {
+  invalid_decimal:'金额或数字格式不符',empty_value:'必填值为空',invalid_date:'日期无效',
   missing_header:'未提供表头',empty_label:'列名为空',unknown_label:'有未指定对应关系的列',ambiguous_label:'一列对应多个字段',
   duplicate_field:'多列指向同一字段',missing_required:'缺少必填列',wrong_width:'列数与表头不符',possible_header:'疑似重复表头',
   blocked_by_header:'请先核对本页表头',review_marker:'命中指定内容',invalid_schema:'字段设置无效'
@@ -112,7 +133,10 @@ function setup(name,reset=false){
   }
   state=states.get(mode);
   $('filter').checked=state.enabled;$('marker').value=state.marker;
+  $('check-col').hidden=!state.checkKind;
   $('templates').hidden=mode!=='custom';
+  $('duplicates').checked=!!state.duplicates;
+  $('check-kind').value=state.checkKind||'';
   set('hint',hints[mode]);set('reset',mode==='custom'?'清空全部':'恢复示例');
   review=false;showPage(state.which);update();
 }
@@ -170,13 +194,22 @@ function update(){
       return {number:i+1,header,rows:data};
     });
     const fields=configure(pages);
-    input={fields,pages,markers:state.enabled?[{field:state.key,value:state.marker}]:[]};
+    const validator=$('check-col');
+    validator.hidden=!state.checkKind;
+    validator.replaceChildren(new Option('选择校验列',''),...fields.map(f=>new Option(f.name,f.name)));
+    validator.value=fields.some(f=>f.name===state.checkField)?state.checkField:'';
+    if(state.checkKind&&!validator.value)throw Error('请在逐页核对中选择要校验的列。');
+    input={fields,pages,audit:true,duplicates:!!state.duplicates,
+      checks:state.checkKind?[{field:validator.value,kind:state.checkKind}]:[],
+      markers:state.enabled?[{field:state.key,value:state.marker}]:[]};
     output=JSON.parse(align(JSON.stringify(input)));
     if(output.error)throw Error('表格无法读取，请检查内容。');
-    const {records,review:held}=output, headers=held.filter(r=>r.row===1).length;
+    const stats=auditView(pages,output,state.files);
+    const {records,review:held}=output, {headers}=stats;
+    drawAudit(stats);
     const fmt=n=>n.toLocaleString('en-US');
-    set('countGood',fmt(records.length));set('countReview',fmt(held.length-headers));
-    set('countInput',fmt(pages.reduce((n,p)=>n+p.rows.length,0)));
+    set('countGood',fmt(records.length));set('countReview',fmt(stats.held));
+    set('countInput',fmt(stats.rows));
     if(mode==='annual'){
       set('lastLabel','明细合计（元）');
       const cents=records.map(r=>r.cells[1].text);
@@ -186,11 +219,13 @@ function update(){
       }else set('total','—');
     }else{set('lastLabel','待核表头');set('total',fmt(headers))}
     if(headers)set('message','另有 '+headers+' 个表头待核。请在待核列表中点击来源查看原表。');
-    else if(mode==='annual'&&!state.changed&&!state.enabled)set('message','合计行也进入了明细，年度总额比原始明细多出 8,394.00 元。');
+    else if(mode==='annual'&&!state.changed&&!state.enabled&&!state.checkKind)set('message','合计行也进入了明细，年度总额比原始明细多出 8,394.00 元。');
     if(!records.length&&held.length)review=true;
     if(!held.length)review=false;
   }catch(err){
     output=null;
+    $('audit-grid').replaceChildren();$('matches').replaceChildren();set('match-count','');
+    set('audit-title','逐页核对与查重');
     for(const id of ['countGood','countReview','countInput','total'])set(id,'—');
     set('message',err.message);
   }
@@ -204,6 +239,39 @@ function locate(r){
   sheet.scrollTop=Math.max(0,(sheet.value.slice(0,a).split('\n').length-2)*24);
 }
 
+function drawAudit(stats){
+  const copies=output.duplicates||[];
+  set('audit-title','逐页核对 · '+stats.source.length+' 页行数相符'+
+    (state.duplicates?' · '+copies.length+' 行疑似重复':' · 展开查重与校验'));
+  const t=document.createElement('table'),head=t.createTHead().insertRow(),body=t.createTBody();
+  for(const label of ['来源','输入','合并','待核','异常表头','疑似重复'])head.append(node('th',label));
+  for(const page of stats.source){
+    const tr=body.insertRow(),link=node('button',page.number+' 页 '+page.file,'source');
+    link.onclick=()=>showPage(page.number-1);tr.insertCell().append(link);
+    for(const n of [page.rows,page.accepted,page.held,page.headers,state.duplicates?page.matches.length:'—'])
+      tr.append(node('td',n));
+    tr.title=Object.entries(page.reasons).map(([k,n])=>(reason[k]||k)+' × '+n).join('，');
+  }
+  $('audit-grid').replaceChildren(t);
+  const matches=$('matches');matches.replaceChildren();
+  set('match-count',!state.duplicates?'':!copies.length?'未发现完全相同的明细。':
+    '疑似重复 '+copies.length+' 行。点击任一位置查看原行。'+(copies.length>50?'仅预览前 50 条，完整记录可保存为 JSON。':''));
+  for(const copy of copies.slice(0,50)){
+    const div=node('div','','line');
+    for(const [title,page,row] of [['首次',copy.first_page,copy.first_row],['再次',copy.page,copy.row]]){
+      const jump=node('button',title+' · '+page+' 页 '+row+' 行','source');
+      jump.onclick=()=>locate({page,row});div.append(jump);
+    }
+    matches.append(div);
+  }
+}
+$('duplicates').onchange=e=>{state.duplicates=e.target.checked;update()};
+$('check-kind').onchange=e=>{
+  state.checkKind=e.target.value;
+  if(state.checkKind)$('check-col').hidden=false;
+  update();
+};
+$('check-col').onchange=e=>{state.checkField=e.target.value;update()};
 function render(){
   const grid=$('grid');grid.replaceChildren();$('scroll').scrollTop=0;
   $('held').setAttribute('aria-pressed',review);$('good').setAttribute('aria-pressed',!review);

@@ -92,3 +92,24 @@ export function makeTemplate(columns,state){
   readTemplate(data);
   return data;
 }
+
+// A report must reconcile against the input, never against its own row count.
+// Repeated rows remain part of accepted counts and have separate advisory links.
+export function auditView(pages, output, files) {
+  const matches=new Map();
+  for(const match of output.duplicates||[]){
+    if(!matches.has(match.page))matches.set(match.page,[]);
+    matches.get(match.page).push(match);
+  }
+  const source=pages.map((p,i)=>{
+    const count=output.audit[p.number];
+    if(!count||p.rows.length!==count.accepted+count.held)
+      throw Error('第 '+p.number+' 页的输入与输出行数不符，已暂停导出。');
+    return {number:p.number,file:files[i]||'',rows:p.rows.length,...count,
+      matches:matches.get(p.number)||[]};
+  });
+  const sum=key=>source.reduce((n,p)=>n+p[key],0);
+  if(sum('accepted')!==output.records.length||sum('held')+sum('headers')!==output.review.length)
+    throw Error('明细与待核统计不一致，已暂停导出。');
+  return {source,rows:sum('rows'),held:sum('held'),headers:sum('headers')};
+}

@@ -43,3 +43,20 @@ const batch=JSON.parse(align_json(JSON.stringify({fields,markers:[saved.marker],
 assert.equal(batch.records[0].cells[0].text,'0014');
 assert.deepEqual(batch.review.map(r=>r.reason),['review_marker','duplicate_field','unknown_label','missing_required']);
 console.log('OK: rules-only templates, unknown fields, reordered aliases, new, missing and conflicting columns.');
+
+import {auditView} from './offline.js';
+const importBatch={...input,audit:true,duplicates:true,pages:[
+  ...input.pages,{number:2,header:['备注','货号'],rows:[['第一行\r\n第二行','0012']]},
+  {number:3,header:['未知列'],rows:[['x']]}
+]};
+const report=JSON.parse(align_json(JSON.stringify(importBatch)));
+const overview=auditView(importBatch.pages,report,['jan.csv','feb.csv','mar.csv']);
+assert.deepEqual([overview.rows,overview.held,overview.headers],[6,2,1]);
+assert.equal(overview.source[1].file,'feb.csv');
+assert.deepEqual(overview.source[1].matches,[{page:2,row:2,first_page:1,first_row:2}]);
+assert.equal(overview.source[2].reasons.unknown_label,1);
+assert.equal(report.records.length,4);
+assert.throws(()=>auditView(importBatch.pages,{...report,records:[]},[]),/统计不一致/);
+report.audit['2'].accepted++;
+assert.throws(()=>auditView(importBatch.pages,report,[]),/行数不符/);
+console.log('OK: per-file reconciliation, duplicate links and inconsistent-output guards.');
